@@ -1,0 +1,201 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Webhook Reliability Platform - API, outbox dispatcher, SQS worker, and DynamoDB table
+
+Globals:
+  Function:
+    Runtime: provided.al2023
+    Handler: bootstrap
+    Architectures:
+      - x86_64
+    Timeout: 30
+    MemorySize: 256
+    Tracing: Active
+    Environment:
+      Variables:
+        APP_ENV: aws
+        TABLE_NAME: !Ref WebhookTable
+        QUEUE_MODE: sqs
+        QUEUE_URL: !Ref DeliveryQueue
+        HTTP_TIMEOUT_SECONDS: '8'
+        MAX_ATTEMPTS: '5'
+        ALLOW_PRIVATE_ENDPOINTS: 'false'
+        LOG_LEVEL: info
+
+Resources:
+  WebhookHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: prod
+      CorsConfiguration:
+        AllowOrigins:
+          - '*'
+        AllowHeaders:
+          - content-type
+          - x-api-key
+          - idempotency-key
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+
+  WebhookTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+        - AttributeName: GSI1PK
+          AttributeType: S
+        - AttributeName: GSI1SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: GSI1
+          KeySchema:
+            - AttributeName: GSI1PK
+              KeyType: HASH
+            - AttributeName: GSI1SK
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      StreamSpecification:
+        StreamViewType: NEW_IMAGE
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
+  DeliveryDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+
+  DeliveryQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 90
+      MessageRetentionPeriod: 1209600
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt DeliveryDeadLetterQueue.Arn
+        maxReceiveCount: 5
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+    Properties:
+      CodeUri: .
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref WebhookTable
+      Events:
+        PostWebhooks:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WebhookHttpApi
+            Path: /webhooks
+            Method: POST
+        GetWebhooks:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WebhookHttpApi
+            Path: /webhooks
+            Method: GET
+        PostEvents:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WebhookHttpApi
+            Path: /events
+            Method: POST
+        GetEventDeliveries:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WebhookHttpApi
+            Path: /events/{eventId}/deliveries
+            Method: GET
+        GetDelivery:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WebhookHttpApi
+            Path: /deliveries/{deliveryId}
+            Method: GET
+        ReplayDelivery:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WebhookHttpApi
+            Path: /deliveries/{deliveryId}/replay
+            Method: POST
+
+  DispatcherFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+    Properties:
+      CodeUri: .
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref WebhookTable
+        - SQSSendMessagePolicy:
+            QueueName: !GetAtt DeliveryQueue.QueueName
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:DescribeStream
+                - dynamodb:GetRecords
+                - dynamodb:GetShardIterator
+                - dynamodb:ListStreams
+              Resource: !GetAtt WebhookTable.StreamArn
+      Events:
+        OutboxStream:
+          Type: DynamoDB
+          Properties:
+            Stream: !GetAtt WebhookTable.StreamArn
+            StartingPosition: LATEST
+            BatchSize: 10
+            MaximumBatchingWindowInSeconds: 1
+            Enabled: true
+
+  WorkerFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+    Properties:
+      CodeUri: .
+      Timeout: 60
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref WebhookTable
+        - SQSPollerPolicy:
+            QueueName: !GetAtt DeliveryQueue.QueueName
+      Events:
+        DeliveryQueueEvent:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt DeliveryQueue.Arn
+            BatchSize: 10
+            FunctionResponseTypes:
+              - ReportBatchItemFailures
+
+Outputs:
+  ApiBaseUrl:
+    Description: HTTP API base URL
+    Value: !Sub 'https://${WebhookHttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/prod'
+  TableName:
+    Description: DynamoDB table name
+    Value: !Ref WebhookTable
+  QueueUrl:
+    Description: Delivery queue URL
+    Value: !Ref DeliveryQueue
+  WorkerFunctionName:
+    Description: Worker Lambda function name
+    Value: !Ref WorkerFunction
+  DispatcherFunctionName:
+    Description: Dispatcher Lambda function name
+    Value: !Ref DispatcherFunction

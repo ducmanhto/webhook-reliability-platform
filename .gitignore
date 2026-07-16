@@ -1,0 +1,102 @@
+# ==========================
+# Go
+# ==========================
+# Binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Coverage
+*.coverprofile
+coverage.out
+coverage.html
+
+# Go workspace
+go.work
+go.work.sum
+
+# Vendor (ignore if not committing dependencies)
+vendor/
+
+# ==========================
+# AWS SAM
+# ==========================
+.aws-sam/
+.sam-cache/
+
+# ==========================
+# Environment files
+# ==========================
+.env
+.env.*
+#!.env.example
+#!.env.local.example
+
+# ==========================
+# IDEs
+# ==========================
+.vscode/
+.idea/
+*.iml
+
+# Vim
+*.swp
+*.swo
+*~
+
+# ==========================
+# OS files
+# ==========================
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ==========================
+# Logs
+# ==========================
+*.log
+logs/
+
+# ==========================
+# Temporary files
+# ==========================
+tmp/
+temp/
+.cache/
+
+# ==========================
+# Test output
+# ==========================
+*.prof
+*.pprof
+*.trace
+
+# ==========================
+# Docker
+# ==========================
+docker-compose.override.yml
+
+# ==========================
+# Build artifacts
+# ==========================
+build/
+dist/
+bin/
+
+# ==========================
+# Terraform (if added later)
+# ==========================
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+
+# ==========================
+# Local scripts/output
+# ==========================
+*.pid
+*.seed

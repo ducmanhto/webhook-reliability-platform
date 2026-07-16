@@ -22,7 +22,7 @@ type DynamoStore struct {
 }
 
 func NewDynamoStoreWithClient(client *dynamodb.Client, tableName string) *DynamoStore {
-    return &DynamoStore{client: client, tableName: tableName}
+	return &DynamoStore{client: client, tableName: tableName}
 }
 
 // NewDynamoStore creates a new DynamoDB client and store.
@@ -133,7 +133,7 @@ func (s *DynamoStore) ListEndpoints(ctx context.Context, customerID string) ([]d
 	prefix := "ENDPOINT#"
 
 	out, err := s.client.Query(ctx, &dynamodb.QueryInput{
-		TableName: aws.String(s.tableName),
+		TableName:              aws.String(s.tableName),
 		KeyConditionExpression: aws.String("PK = :pk AND begins_with(SK, :prefix)"),
 		ExpressionAttributeValues: map[string]types.AttributeValue{
 			":pk":     &types.AttributeValueMemberS{Value: pk},
@@ -164,8 +164,8 @@ func (s *DynamoStore) GetEndpoint(ctx context.Context, endpointID string) (domai
 	gsi1sk := "METADATA"
 
 	out, err := s.client.Query(ctx, &dynamodb.QueryInput{
-		TableName: aws.String(s.tableName),
-		IndexName: aws.String("GSI1"),
+		TableName:              aws.String(s.tableName),
+		IndexName:              aws.String("GSI1"),
 		KeyConditionExpression: aws.String("GSI1PK = :gsi1pk AND GSI1SK = :gsi1sk"),
 		ExpressionAttributeValues: map[string]types.AttributeValue{
 			":gsi1pk": &types.AttributeValueMemberS{Value: gsi1pk},
@@ -205,7 +205,7 @@ func (s *DynamoStore) DeleteEndpoint(ctx context.Context, endpointID string) err
 			"PK": &types.AttributeValueMemberS{Value: ep.PK},
 			"SK": &types.AttributeValueMemberS{Value: ep.SK},
 		},
-		UpdateExpression: aws.String("SET deletedAt = :now"),
+		UpdateExpression:    aws.String("SET deletedAt = :now"),
 		ConditionExpression: aws.String("attribute_not_exists(deletedAt)"),
 		ExpressionAttributeValues: map[string]types.AttributeValue{
 			":now": &types.AttributeValueMemberS{Value: now.Format(time.RFC3339Nano)},
@@ -262,8 +262,8 @@ func (s *DynamoStore) CreateEventIdempotently(
 			// Put the idempotency record with condition.
 			{
 				Put: &types.Put{
-					TableName: aws.String(s.tableName),
-					Item:      idemItem,
+					TableName:           aws.String(s.tableName),
+					Item:                idemItem,
 					ConditionExpression: aws.String("attribute_not_exists(PK)"),
 				},
 			},
@@ -316,8 +316,8 @@ func (s *DynamoStore) GetEvent(ctx context.Context, eventID string) (domain.Even
 	gsi1sk := "METADATA"
 
 	out, err := s.client.Query(ctx, &dynamodb.QueryInput{
-		TableName: aws.String(s.tableName),
-		IndexName: aws.String("GSI1"),
+		TableName:              aws.String(s.tableName),
+		IndexName:              aws.String("GSI1"),
 		KeyConditionExpression: aws.String("GSI1PK = :gsi1pk AND GSI1SK = :gsi1sk"),
 		ExpressionAttributeValues: map[string]types.AttributeValue{
 			":gsi1pk": &types.AttributeValueMemberS{Value: gsi1pk},
@@ -371,8 +371,8 @@ func (s *DynamoStore) GetDelivery(ctx context.Context, deliveryID string) (domai
 	gsi1sk := "METADATA"
 
 	out, err := s.client.Query(ctx, &dynamodb.QueryInput{
-		TableName: aws.String(s.tableName),
-		IndexName: aws.String("GSI1"),
+		TableName:              aws.String(s.tableName),
+		IndexName:              aws.String("GSI1"),
 		KeyConditionExpression: aws.String("GSI1PK = :gsi1pk AND GSI1SK = :gsi1sk"),
 		ExpressionAttributeValues: map[string]types.AttributeValue{
 			":gsi1pk": &types.AttributeValueMemberS{Value: gsi1pk},
@@ -398,7 +398,7 @@ func (s *DynamoStore) ListDeliveriesForEvent(ctx context.Context, eventID string
 	prefix := "DELIVERY#"
 
 	out, err := s.client.Query(ctx, &dynamodb.QueryInput{
-		TableName: aws.String(s.tableName),
+		TableName:              aws.String(s.tableName),
 		KeyConditionExpression: aws.String("PK = :pk AND begins_with(SK, :prefix)"),
 		ExpressionAttributeValues: map[string]types.AttributeValue{
 			":pk":     &types.AttributeValueMemberS{Value: pk},
@@ -497,8 +497,8 @@ func (s *DynamoStore) SaveSuccessfulAttempt(
 			// Put the attempt, with condition that it doesn't already exist.
 			{
 				Put: &types.Put{
-					TableName: aws.String(s.tableName),
-					Item:      attemptItem,
+					TableName:           aws.String(s.tableName),
+					Item:                attemptItem,
 					ConditionExpression: aws.String("attribute_not_exists(PK)"),
 				},
 			},
@@ -567,8 +567,8 @@ func (s *DynamoStore) SaveFailedAttemptWithRetry(
 		// Put the attempt with condition.
 		{
 			Put: &types.Put{
-				TableName: aws.String(s.tableName),
-				Item:      attemptItem,
+				TableName:           aws.String(s.tableName),
+				Item:                attemptItem,
 				ConditionExpression: aws.String("attribute_not_exists(PK)"),
 			},
 		},
@@ -631,26 +631,26 @@ func (s *DynamoStore) SaveFailedAttemptWithRetry(
 }
 
 func (s *DynamoStore) ListAttempts(ctx context.Context, deliveryID string) ([]domain.DeliveryAttempt, error) {
-    out, err := s.client.Query(ctx, &dynamodb.QueryInput{
-        TableName:              aws.String(s.tableName),
-        KeyConditionExpression: aws.String("PK = :pk AND begins_with(SK, :sk)"),
-        ExpressionAttributeValues: map[string]types.AttributeValue{
-            ":pk": &types.AttributeValueMemberS{Value: "DELIVERY#" + deliveryID},
-            ":sk": &types.AttributeValueMemberS{Value: "ATTEMPT#"},
-        },
-    })
-    if err != nil {
-        return nil, err
-    }
-    var attempts []domain.DeliveryAttempt
-    for _, item := range out.Items {
-        var a domain.DeliveryAttempt
-        if err := attributevalue.UnmarshalMap(item, &a); err != nil {
-            return nil, err
-        }
-        attempts = append(attempts, a)
-    }
-    return attempts, nil
+	out, err := s.client.Query(ctx, &dynamodb.QueryInput{
+		TableName:              aws.String(s.tableName),
+		KeyConditionExpression: aws.String("PK = :pk AND begins_with(SK, :sk)"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":pk": &types.AttributeValueMemberS{Value: "DELIVERY#" + deliveryID},
+			":sk": &types.AttributeValueMemberS{Value: "ATTEMPT#"},
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	var attempts []domain.DeliveryAttempt
+	for _, item := range out.Items {
+		var a domain.DeliveryAttempt
+		if err := attributevalue.UnmarshalMap(item, &a); err != nil {
+			return nil, err
+		}
+		attempts = append(attempts, a)
+	}
+	return attempts, nil
 }
 
 // ---------------------------------------------------------------------
@@ -762,7 +762,7 @@ func (s *DynamoStore) MarkOutboxSent(ctx context.Context, pk, sk string) error {
 			"PK": &types.AttributeValueMemberS{Value: pk},
 			"SK": &types.AttributeValueMemberS{Value: sk},
 		},
-		UpdateExpression: aws.String("SET #status = :sent, updatedAt = :now"),
+		UpdateExpression:    aws.String("SET #status = :sent, updatedAt = :now"),
 		ConditionExpression: aws.String("#status = :pending"),
 		ExpressionAttributeNames: map[string]string{
 			"#status": "status",
