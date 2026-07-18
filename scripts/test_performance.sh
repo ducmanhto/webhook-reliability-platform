@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${API_BASE:?Set API_BASE}"
+if [[ -z "${PERF_API_KEY:-${SEED_API_KEY:-${API_KEY:-}}}" ]]; then
+  echo "Set PERF_API_KEY, SEED_API_KEY, or API_KEY" >&2
+  exit 1
+fi
+
+export PERF_EVENT_TYPE="${PERF_EVENT_TYPE:-perf.success}"
+export PERF_REQUESTS="${PERF_REQUESTS:-50}"
+export PERF_CONCURRENCY="${PERF_CONCURRENCY:-5}"
+export PERF_POLL_CONCURRENCY="${PERF_POLL_CONCURRENCY:-5}"
+export PERF_WARMUP_REQUESTS="${PERF_WARMUP_REQUESTS:-3}"
+export PERF_IDEMPOTENCY_COPIES="${PERF_IDEMPOTENCY_COPIES:-10}"
+export PERF_HTTP_TIMEOUT="${PERF_HTTP_TIMEOUT:-15s}"
+export PERF_POLL_INTERVAL="${PERF_POLL_INTERVAL:-1s}"
+export PERF_MAX_DELIVERY_WAIT="${PERF_MAX_DELIVERY_WAIT:-2m}"
+export PERF_OUTPUT_DIR="${PERF_OUTPUT_DIR:-performance-results}"
+
+go run ./test/performance

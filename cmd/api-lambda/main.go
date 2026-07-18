@@ -22,7 +22,7 @@ type APILambda struct {
 	store       store.Store
 }
 
-func (api *APILambda) Handle(ctx context.Context,req events.APIGatewayV2HTTPRequest,) (events.APIGatewayV2HTTPResponse, error) {
+func (api *APILambda) Handle(ctx context.Context, req events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	switch req.RouteKey {
 	case "POST /webhooks":
 		return api.createWebhook(ctx, req)

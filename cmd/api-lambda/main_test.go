@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	awsevents "github.com/aws/aws-lambda-go/events"
@@ -116,9 +117,41 @@ func apiRequest(method, path, body string, headers map[string]string) awsevents.
 	if headers == nil {
 		headers = map[string]string{}
 	}
+
+	routeKey := method + " " + path
+	pathParams := map[string]string{}
+
+	switch {
+	case method == http.MethodGet && strings.HasPrefix(path, "/events/") && strings.HasSuffix(path, "/deliveries"):
+		routeKey = "GET /events/{eventId}/deliveries"
+
+		trimmed := strings.TrimPrefix(path, "/events/")
+		eventID := strings.TrimSuffix(trimmed, "/deliveries")
+		pathParams["eventId"] = eventID
+
+	case method == http.MethodGet && strings.HasPrefix(path, "/deliveries/"):
+		routeKey = "GET /deliveries/{deliveryId}"
+
+		deliveryID := strings.TrimPrefix(path, "/deliveries/")
+		pathParams["deliveryId"] = deliveryID
+
+	case method == http.MethodPost && strings.HasPrefix(path, "/deliveries/") && strings.HasSuffix(path, "/replay"):
+		routeKey = "POST /deliveries/{deliveryId}/replay"
+
+		trimmed := strings.TrimPrefix(path, "/deliveries/")
+		deliveryID := strings.TrimSuffix(trimmed, "/replay")
+		pathParams["deliveryId"] = deliveryID
+	}
+
 	return awsevents.APIGatewayV2HTTPRequest{
+		RouteKey:       routeKey,
+		RawPath:        path,
+		PathParameters: pathParams,
 		RequestContext: awsevents.APIGatewayV2HTTPRequestContext{
-			HTTP: awsevents.APIGatewayV2HTTPRequestContextHTTPDescription{Method: method, Path: path},
+			HTTP: awsevents.APIGatewayV2HTTPRequestContextHTTPDescription{
+				Method: method,
+				Path:   path,
+			},
 		},
 		Headers: headers,
 		Body:    body,
